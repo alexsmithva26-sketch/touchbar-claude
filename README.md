@@ -80,10 +80,11 @@ If you use your own status line, see [Already have a status line?](#already-have
 
 ## Install („• ֊ •„)
 
-Open Terminal and go to the project folder:
+Open Terminal, download the project and go into its folder:
 
 ```bash
-cd path/to/touchbar-claude
+git clone https://github.com/alexsmithva26-sketch/touchbar-claude.git
+cd touchbar-claude
 ```
 
 Run the installer. It builds the app, sets up the Claude Code hooks and starts it:
@@ -161,7 +162,7 @@ To hear about new versions, click **Watch → Custom → Releases** at the top o
 
 ## License
 
-Made by [Janelle Tan](https://github.com/nokzon). Released under the [MIT License](LICENSE).
+Maintained by [alexsmithva26-sketch](https://github.com/alexsmithva26-sketch). Based on the original [Touchbar Claude](https://github.com/nokzon/touchbar-claude) by [Janelle Tan](https://github.com/nokzon). Released under the [MIT License](LICENSE).
 
 If you share or build on this, please keep the copyright notice and link back here.
 
