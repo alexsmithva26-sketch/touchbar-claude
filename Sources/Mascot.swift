@@ -369,7 +369,7 @@ private func viewTop(_ sc: Scene) -> CGFloat {
 
 enum Renderer {
     /// Draws the scene into `bounds` of a flipped view.
-    static func draw(_ c: CGContext, bounds: CGRect, scene: Scene, compact: Bool) {
+    static func draw(_ c: CGContext, bounds: CGRect, scene: Scene, compact: Bool, textMaxX: CGFloat? = nil) {
         let s0 = bounds.height / G.viewUnits
         let top = viewTop(scene)
         let s = bounds.height / (G.ground + 3 - top)
@@ -377,7 +377,7 @@ enum Renderer {
         let x0: CGFloat = (compact ? bounds.minX + 2 + 10 * s0 : bounds.minX + 8 + 22 * s0) + keepCentre
 
         if !compact {
-            drawText(scene, x: bounds.minX + 8 + 22 * s0 + 206 * s0 + 10, maxX: bounds.maxX - 6, bounds: bounds)
+            drawText(scene, x: bounds.minX + 8 + 22 * s0 + 206 * s0 + 10, maxX: textMaxX ?? bounds.maxX - 6, bounds: bounds)
         }
 
         c.saveGState()

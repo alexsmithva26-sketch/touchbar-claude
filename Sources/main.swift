@@ -149,8 +149,20 @@ final class StatusModel {
         }
         var l: Limits?
         if let sid, let d { l = Limits.read(sessionId: sid, details: d) }
+        if l == nil { l = Limits.latestPlanUsage() }   // plan usage is account-wide: show it for any session
         detailCache = (now, sid, d, l)
         return (d, l)
+    }
+
+    private var usageCache: (at: Double, limits: Limits?)?
+
+    /// Account-wide plan usage for the always-on gauges on the main bar (re-read at most once a second).
+    func planUsage() -> Limits? {
+        let now = CACurrentMediaTime()
+        if let c = usageCache, now - c.at < 1 { return c.limits }
+        let l = Limits.latestPlanUsage()
+        usageCache = (now, l)
+        return l
     }
 
     // MARK: Jump to the session (tap)
@@ -313,8 +325,13 @@ final class MascotView: NSView {
             Renderer.draw(c, bounds: NSRect(x: 0, y: 0, width: 46, height: bounds.height), scene: model.scene(), compact: true)
             let (d, l) = model.detailInfo()
             DetailsRenderer.draw(c, bounds: bounds, details: d, limits: l)
+        } else if compact {
+            Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: true)
         } else {
-            Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: compact)
+            // Always-on plan usage on the right; the status text stops short of it.
+            Renderer.draw(c, bounds: bounds, scene: model.scene(), compact: false,
+                          textMaxX: bounds.maxX - DetailsRenderer.usageWidth - 12)
+            DetailsRenderer.drawUsage(c, bounds: bounds, limits: model.planUsage())
         }
     }
 }

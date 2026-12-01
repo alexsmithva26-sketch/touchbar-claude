@@ -107,18 +107,38 @@ struct Limits {
            SessionDetails.baseModel(id) == SessionDetails.baseModel(d.model) {
             l.contextLimit = (w["context_window_size"] as? Int).flatMap { $0 > 0 ? $0 : nil }
         }
-        // Replies bring new numbers, so they must be saved after the latest one. The file is also rewritten
-        // without new numbers, so their age counts from that reply.
-        if saved >= reply, now.timeIntervalSince(reply) <= freshFor, let rl = o["rate_limits"] as? [String: Any] {
+        // Plan usage is account-wide, so take the newest numbers any session has reported.
+        if let u = latestPlanUsage(now: now) {
+            l.fiveHour = u.fiveHour; l.fiveReset = u.fiveReset
+            l.week = u.week; l.weekReset = u.weekReset
+        }
+        return l
+    }
+
+    /// The newest 5-hour / weekly usage reported by any Claude Code session's status line.
+    /// Always shown (no freshness cut-off); a window is dropped only once it has reset.
+    static func latestPlanUsage(now: Date = Date(),
+                                dir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/status")) -> Limits? {
+        let fm = FileManager.default
+        let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .filter { $0.pathExtension == "json" }
+            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
+        for (url, _) in files {
+            guard let data = try? Data(contentsOf: url),
+                  let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let rl = o["rate_limits"] as? [String: Any] else { continue }
             func window(_ key: String) -> (Double, Double)? {
                 guard let w = rl[key] as? [String: Any], let used = (w["used_percentage"] as? NSNumber)?.doubleValue,
                       let reset = (w["resets_at"] as? NSNumber)?.doubleValue, reset > now.timeIntervalSince1970 else { return nil }
                 return (used, reset)
             }
+            var l = Limits()
             if let (used, reset) = window("five_hour") { l.fiveHour = used; l.fiveReset = reset }
             if let (used, reset) = window("seven_day") { l.week = used; l.weekReset = reset }
+            if l.fiveHour != nil || l.week != nil { return l }
         }
-        return l
+        return nil
     }
 }
 
@@ -171,6 +191,33 @@ enum DetailsRenderer {
         if let used = l?.fiveHour, let reset = l?.fiveReset { limit("5 HOURS", used, reset, joined: false) }
         if let used = l?.week, let reset = l?.weekReset { limit("WEEK", used, reset, joined: l?.fiveHour != nil) }
         if !d.project.isEmpty { chip("PROJECT", d.project + (d.branch.isEmpty ? "" : " (\(d.branch))")) }
+    }
+
+    /// Width the always-on usage block needs on the main bar.
+    static let usageWidth: CGFloat = 150
+
+    /// Draws compact 5-hour and weekly gauges right-aligned in `bounds` (the main bar, always on).
+    static func drawUsage(_ c: CGContext, bounds: CGRect, limits l: Limits?) {
+        var items: [(String, Double, Double)] = []
+        if let u = l?.fiveHour, let r = l?.fiveReset { items.append(("5H ↻\(resetIn(r))", u, r)) }
+        if let u = l?.week, let r = l?.weekReset { items.append(("WK ↻\(resetIn(r))", u, r)) }
+        guard !items.isEmpty else {
+            text("USAGE", labelFont, NSColor(white: 1, alpha: 0.45), at: NSPoint(x: bounds.maxX - 66, y: bounds.minY + 1))
+            text("—", valueFont, NSColor(white: 1, alpha: 0.6), at: NSPoint(x: bounds.maxX - 66, y: bounds.minY + 13))
+            return
+        }
+        let colW: CGFloat = 70
+        var x = bounds.maxX - 4 - colW * CGFloat(items.count)
+        c.setFillColor(CGColor(gray: 1, alpha: 0.15))
+        c.fill(CGRect(x: x - 8, y: bounds.minY + 5, width: 1, height: bounds.height - 10))
+        for (label, used, _) in items {
+            let value = "\(Int(used.rounded()))%"
+            text(label, labelFont, NSColor(white: 1, alpha: 0.45), at: NSPoint(x: x, y: bounds.minY + 1), maxWidth: colW - 4)
+            let gw = colW - 10 - width(value, valueFont)
+            gauge(c, x: x, y: bounds.minY + 18, pct: used / 100, width: gw)
+            text(value, valueFont, .white, at: NSPoint(x: x + gw + 4, y: bounds.minY + 13))
+            x += colW
+        }
     }
 
     private static func width(_ s: String, _ f: NSFont) -> CGFloat {
